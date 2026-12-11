@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Power Nap</string>
+    <string name="a11y_desc">When you press the buttons in this app, turns the screen off to sleep, or presses Reboot inside the Shield Quick Settings. It acts only when you ask, and only in those moments.</string>
+</resources>
