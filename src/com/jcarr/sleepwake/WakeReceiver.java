@@ -25,6 +25,7 @@ public class WakeReceiver extends BroadcastReceiver {
         }
 
         Intent activityIntent = new Intent(context, WakeActivity.class);
+        activityIntent.setPackage(context.getPackageName());
         activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             context.startActivity(activityIntent);

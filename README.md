@@ -1,23 +1,23 @@
 # Power Nap
 
-Power Nap is a small app for NVIDIA Shield. It tidies idle apps, puts the Shield to sleep for a few seconds, and wakes it again.
+Power Nap tidies idle apps, sleeps the device for a few seconds, and wakes it again. A second button can start a full reboot.
 
 ## What it does
 
 - Power Nap stops idle third-party apps, except the launcher, VPN apps, accessibility apps, and device-admin apps.
-- It then sleeps the Shield and wakes it about 7 seconds later.
-- Reboot Shield opens the Shield’s own reboot screen and presses Reboot.
-- The accessibility service has to be turned on once.
+- It then sleeps the device and wakes it about 7 seconds later.
+- Full Reboot opens Settings and presses the device's own Reboot choice, where that screen offers one. This was tested on NVIDIA Shield.
+- If the helper is off, Power Nap opens a setup screen. It first tries to open Accessibility. If that screen cannot be opened directly, it explains how to turn the helper on from Settings.
 
 ## What it is for
 
-It is for a Shield that has been left running and needs a quick refresh, with a full reboot available as the second choice. The buttons work with a TV remote.
+It is for a device that has been left running and needs a quick refresh, with a full reboot available as the second choice. The buttons work with a TV remote. It installs on Android 9 and newer.
 
 ## Install
 
-1. Download `PowerNapTV_1.0.apk` from the Releases page.
-2. Install it on the Shield.
-3. Turn on the Power Nap accessibility service.
+1. Download `PowerNapTV_1.1.apk` from the Releases page.
+2. Install it.
+3. Open Power Nap and follow the setup screen to turn on its helper.
 
 ## What it does not do
 

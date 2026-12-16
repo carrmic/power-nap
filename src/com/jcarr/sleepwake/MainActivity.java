@@ -33,23 +33,46 @@ import java.util.Set;
  * One screen, two choices:
  *  - Power Nap (default): gently tidy idle third-party apps (list computed
  *    on the spot, with automatic protections), then a quick sleep/self-wake.
- *  - Reboot Shield: hands off to the Shield's own Quick Settings reboot.
+ *  - Full Reboot: hands off to the device Quick Settings reboot.
+ * If the accessibility helper is off, the first screen walks the user
+ * through turning it on.
  */
 public class MainActivity extends Activity {
 
     static final long SLEEP_MS = 7_000L;
 
+    private boolean showingSetup;
+    private boolean mainVisible;
+    private boolean manualFallback;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        showCurrentScreen();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        showCurrentScreen();
+    }
+
+    private void showCurrentScreen() {
+        if (helperIsOn()) {
+            if (!mainVisible) {
+                showMainScreen();
+            }
+        } else if (!showingSetup) {
+            showSetupScreen();
+        }
+    }
+
+    private void showMainScreen() {
+        showingSetup = false;
+        mainVisible = true;
         float d = getResources().getDisplayMetrics().density;
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(Color.rgb(8, 12, 24));
-        int pad = (int) (48 * d);
-        root.setPadding(pad, pad, pad, pad);
+        LinearLayout root = newRoot(d);
 
         TextView title = new TextView(this);
         title.setText("Power Nap");
@@ -77,7 +100,7 @@ public class MainActivity extends Activity {
         napBtn.setOnClickListener(v -> startPowerNap());
         root.addView(napBtn);
 
-        Button rebootBtn = makeButton("Reboot Shield", 22, d);
+        Button rebootBtn = makeButton("Full Reboot", 22, d);
         LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rebootLp.topMargin = (int) (18 * d);
@@ -98,6 +121,124 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         napBtn.requestFocus();
+    }
+
+    private void showSetupScreen() {
+        showingSetup = true;
+        mainVisible = false;
+        float d = getResources().getDisplayMetrics().density;
+
+        LinearLayout root = newRoot(d);
+
+        TextView title = new TextView(this);
+        title.setText("One setting needed");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(36);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
+
+        TextView msg = new TextView(this);
+        if (!manualFallback) {
+            msg.setText("Power Nap needs its helper turned on before it can sleep or reboot.\n\n"
+                    + "1. Choose Open Accessibility.\n"
+                    + "2. Turn on Power Nap.\n"
+                    + "3. Press Back to return here.");
+        } else {
+            msg.setText("This device could not open Accessibility directly.\n\n"
+                    + "1. Choose Open Settings.\n"
+                    + "2. Open Device Preferences, then Accessibility.\n"
+                    + "3. Turn on Power Nap.\n"
+                    + "4. Press Back until you return here.");
+        }
+        msg.setTextColor(Color.rgb(190, 200, 220));
+        msg.setTextSize(22);
+        msg.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        msgLp.topMargin = (int) (20 * d);
+        msg.setLayoutParams(msgLp);
+        root.addView(msg);
+
+        Button openBtn = makeButton(manualFallback ? "Open Settings" : "Open Accessibility", 24, d);
+        LinearLayout.LayoutParams openLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        openLp.topMargin = (int) (32 * d);
+        openBtn.setLayoutParams(openLp);
+        openBtn.setOnClickListener(v -> openAccessibilitySettings());
+        root.addView(openBtn);
+
+        setContentView(root);
+        openBtn.requestFocus();
+    }
+
+    private LinearLayout newRoot(float d) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setBackgroundColor(Color.rgb(8, 12, 24));
+        int pad = (int) (48 * d);
+        root.setPadding(pad, pad, pad, pad);
+        return root;
+    }
+
+    private void openAccessibilitySettings() {
+        if (!manualFallback) {
+            if (tryOpenAccessibilityDirectly()) {
+                return;
+            }
+            manualFallback = true;
+            showSetupScreen();
+            return;
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        } catch (Exception ignored) {
+            Toast.makeText(this,
+                    "Open Settings, then Device Preferences, then Accessibility, and turn on Power Nap.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Opens Accessibility when this device has a real screen for it. */
+    private boolean tryOpenAccessibilityDirectly() {
+        Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        ResolveInfo info = getPackageManager().resolveActivity(intent, 0);
+        if (info == null || info.activityInfo == null) {
+            return false;
+        }
+        String pkg = info.activityInfo.packageName;
+        if (pkg == null || pkg.equals("com.google.android.tv.frameworkpackagestubs")) {
+            return false;
+        }
+        try {
+            startActivity(intent);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /** True when this app's helper is switched on in Accessibility settings. */
+    private boolean helperIsOn() {
+        String enabled = Settings.Secure.getString(getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (enabled == null || enabled.isEmpty()) {
+            return false;
+        }
+        String expected = new ComponentName(this, SleepAccessibilityService.class)
+                .flattenToString();
+        for (String component : enabled.split(":")) {
+            if (expected.equalsIgnoreCase(component)) {
+                return true;
+            }
+            ComponentName name = ComponentName.unflattenFromString(component);
+            if (name != null
+                    && getPackageName().equals(name.getPackageName())
+                    && SleepAccessibilityService.class.getName().equals(name.getClassName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Button makeButton(String text, int textSizeSp, float d) {
@@ -132,6 +273,10 @@ public class MainActivity extends Activity {
 
     /** Tidy idle apps first (best effort), then the quick sleep/self-wake. */
     private void startPowerNap() {
+        if (!helperIsOn()) {
+            showSetupScreen();
+            return;
+        }
         List<String> pkgs = computeTidyList();
         ActivityManager amgr = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
         if (amgr != null) {
@@ -152,7 +297,7 @@ public class MainActivity extends Activity {
     private void scheduleWakeAndSleep(String toastText) {
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         long triggerAt = System.currentTimeMillis() + SLEEP_MS;
-        Intent intent = new Intent(this, WakeReceiver.class);
+        Intent intent = new Intent(this, WakeReceiver.class).setPackage(getPackageName());
         if (am != null) {
             PendingIntent wakeUp = PendingIntent.getBroadcast(
                     this, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT);
@@ -164,7 +309,7 @@ public class MainActivity extends Activity {
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             boolean ok = SleepAccessibilityService.sleepNow();
             if (!ok) {
-                Toast.makeText(this, "One-time setup is not finished yet.",
+                Toast.makeText(this, "Power Nap is still starting. Try again in a moment.",
                         Toast.LENGTH_LONG).show();
             }
             finish();
@@ -239,14 +384,13 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * A normal app may not reboot the device, so this opens the Shield's own
+     * A normal app may not reboot the device, so this opens the device
      * Quick Settings panel and lets the accessibility helper press
      * "Reboot" and then "Reboot" again on the confirmation dialog.
      */
     private void startReboot() {
-        if (!SleepAccessibilityService.armReboot()) {
-            Toast.makeText(this, "One-time setup is not finished yet.",
-                    Toast.LENGTH_LONG).show();
+        if (!helperIsOn() || !SleepAccessibilityService.armReboot()) {
+            showSetupScreen();
             return;
         }
         Toast.makeText(this, "Rebooting...", Toast.LENGTH_SHORT).show();
