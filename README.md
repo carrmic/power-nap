@@ -6,7 +6,7 @@ It is made for a TV remote and tested on NVIDIA Shield (Android 11). It needs An
 
 ## Set up
 
-1. Download `PowerNap_1.5.apk` from the [Releases page](https://github.com/carrmic/power-nap/releases/latest) and install it.
+1. Download `PowerNap_1.6.apk` from the [Releases page](https://github.com/carrmic/power-nap/releases/latest) and install it.
 2. Open Power Nap. The first time, it shows **One setting needed**.
 3. Choose **Open Accessibility**, turn on **Power Nap**, then press Back to return.
    - If the device can't open Accessibility directly, choose **Open Settings**, then **Device Preferences > Accessibility**, and turn on Power Nap there.
@@ -17,7 +17,7 @@ This helper is what lets Power Nap put the device to sleep and press Reboot and 
 
 | Button | What it does |
 |---|---|
-| **Power Nap** | Closes apps, sleeps the device, and wakes it about 7 seconds later |
+| **Power Nap** | Closes idle apps, sleeps the device, and wakes it about 7 seconds later. You can force stop your checked apps first |
 | **Full Reboot** | Force stops the apps you checked for it, then restarts the device |
 | **Choose apps to close** | Opens the list of apps and the quiet option |
 
@@ -25,9 +25,16 @@ Press **Back** to leave without doing anything.
 
 ### Power Nap
 
-1. **Force stops** the apps checked in the Power Nap column.
-2. **Soft-closes** your other installed apps if they are idle in the background.
-3. Sleeps the device, then wakes it. You see "Awake again" for a moment.
+If any apps are checked in the Power Nap column, a small pop-up asks how to nap:
+
+| Choice | What it does |
+|---|---|
+| **Just Nap** | Naps without force stopping any apps |
+| **Close Apps & Nap** | Force stops the apps checked in the Power Nap column, then naps |
+
+If none are checked, it naps right away. Press **Back** to close the pop-up.
+
+Either way, Power Nap also **soft-closes** installed apps that are idle in the background. Then it sleeps the device and wakes it. You see "Awake again" for a moment.
 
 Try this first when an app is acting up or the device feels slow.
 
@@ -39,13 +46,13 @@ This only happens when you restart from Power Nap, not from the device's own men
 
 ## Choose apps to close
 
-Each app has two checkboxes: **Power Nap** and **Full Reboot**. Check either one, both, or neither. Nothing is checked to begin with. Changes are saved right away and used the next time you press that button.
+Each app has two checkboxes: **Power Nap** and **Full Reboot**. Check either one, both, or neither. Nothing is checked to begin with. Changes are saved right away. The Power Nap boxes are used when you choose **Close Apps & Nap**, and the Full Reboot boxes whenever you choose **Full Reboot**.
 
 ### Soft close and force stop
 
 | | Soft close | Force stop |
 |---|---|---|
-| Used for | Unchecked apps, during a Power Nap | Checked apps |
+| Used for | Idle apps, during every Power Nap | Checked apps, with **Close Apps & Nap** or **Full Reboot** |
 | Closes an app that is busy, such as playing music | Usually not | Yes |
 | App can start itself again | Yes, at any time | Normally not until you open it |
 | Stays off after a restart | No | Yes |
@@ -53,7 +60,7 @@ Each app has two checkboxes: **Power Nap** and **Full Reboot**. Check either one
 
 **Good apps to check:** ones you only need when you open them, especially those that start themselves with the device.
 
-**Leave unchecked:** apps that should work in the background. A force stopped app can't record, update its guide, download or send notifications until you open it. Also leave an app's Power Nap box unchecked if you nap to fix it and want the best chance of returning to where you were.
+**Leave unchecked:** apps that should work in the background. A force stopped app can't record, update its guide, download or send notifications until you open it. To nap without closing your checked apps, choose **Just Nap**.
 
 ### Close apps quietly in the background
 
@@ -74,18 +81,22 @@ If Network debugging is ever unavailable, Power Nap says so and closes the apps 
 
 This option works with Network debugging on port 5555, as on the Shield. It does not work with the Wireless debugging found on newer phones, which uses pairing and a changing port.
 
-## Apps it never closes
+## Protected apps
 
-These are left out of the list and are never soft-closed or force stopped:
+Force stopping some apps breaks something until you fix it by hand: Android turns off an app's accessibility helper, and a VPN disconnects. Power Nap finds these apps by itself and shows them dimmed in a **Protected apps** section at the bottom of the list, with the reason beside each one. It never soft-closes them.
+
+**Allow closing these apps (not recommended)** lets you check them like any other app. After one is force stopped, you may have to open it, turn its helper back on in Accessibility, or reconnect the VPN. Turning this off unchecks all of them and dims them again.
+
+### Never listed
+
+These are never soft-closed or force stopped, and have no override:
 
 - Power Nap itself
-- Your current launcher (home screen)
-- VPN apps
-- Apps with an accessibility service turned on
+- Your launcher (home screen)
 - Device administrator apps
 - System apps that came with the device
 
-They are detected each time, so a new launcher or VPN app is protected automatically.
+Everything is detected each time, so a new launcher or VPN app is covered automatically.
 
 ## If something doesn't work
 
@@ -93,7 +104,7 @@ They are detected each time, so a new launcher or VPN app is protected automatic
 - **"Couldn't connect" on the quiet option:** check that Network debugging is on, then check the box again.
 - **"Couldn't close" an app:** Power Nap skips it and carries on with the nap or restart.
 - **An app is still in the recent apps list:** that list shows apps used recently, not apps that are running. Cards are removed only for checked apps, and only with the quiet option on.
-- **A checked app is running again:** opening it lets it start itself again. It is stopped again at your next nap or reboot from Power Nap.
+- **A checked app is running again:** opening it lets it start itself again. It is stopped again the next time you choose Close Apps & Nap or Full Reboot.
 
 ## Permissions
 

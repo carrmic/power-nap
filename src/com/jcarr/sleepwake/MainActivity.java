@@ -3,29 +3,35 @@ package com.jcarr.sleepwake;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlarmManager;
+import android.app.Dialog;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * One screen, two choices:
- *  - Power Nap (default): force stop the apps picked for it, gently tidy the
- *    other idle third-party apps, then a quick sleep/self-wake.
+ *  - Power Nap (default): gently tidy idle third-party apps, then a quick
+ *    sleep/self-wake. If apps are picked for it, first asks whether to force
+ *    stop those too.
  *  - Full Reboot: force stop the apps picked for it, then restart.
  * The apps for each are picked in SettingsActivity.
  * If the accessibility helper is off, the first screen walks the user
@@ -37,6 +43,7 @@ public class MainActivity extends Activity {
 
     private boolean showingSetup;
     private boolean mainVisible;
+    private Dialog napChoice;
     private boolean manualFallback;
     private boolean busy;
     private volatile boolean cancelled;
@@ -52,6 +59,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         showCurrentScreen();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (napChoice != null) {
+            napChoice.dismiss(); // Next time, start from the main screen.
+        }
     }
 
     private void showCurrentScreen() {
@@ -107,7 +122,13 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         napLp.topMargin = (int) (40 * d);
         napBtn.setLayoutParams(napLp);
-        napBtn.setOnClickListener(v -> startPowerNap());
+        napBtn.setOnClickListener(v -> {
+            if (Apps.picked(this, Apps.NAP).isEmpty()) {
+                startPowerNap(false);
+            } else if (!busy) {
+                showNapChoice();
+            }
+        });
         root.addView(napBtn);
 
         if (canReboot) {
@@ -146,6 +167,55 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         napBtn.requestFocus();
+    }
+
+    /** A small pop-up, shown only when apps are picked for Power Nap. BACK closes it. */
+    private void showNapChoice() {
+        float d = getResources().getDisplayMetrics().density;
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (24 * d);
+        box.setPadding(pad, pad, pad, pad);
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(16 * d);
+        background.setColor(Color.rgb(18, 24, 40));
+        background.setStroke((int) (1 * d), Color.rgb(96, 106, 128));
+        box.setBackground(background);
+
+        Button justNap = makeButton("Just Nap", 22, d);
+        justNap.setOnClickListener(v -> {
+            dialog.dismiss();
+            startPowerNap(false);
+        });
+        box.addView(justNap, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        Button closeAndNap = makeButton("Close Apps & Nap", 22, d);
+        closeAndNap.setOnClickListener(v -> {
+            dialog.dismiss();
+            startPowerNap(true);
+        });
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        closeLp.topMargin = (int) (14 * d);
+        box.addView(closeAndNap, closeLp);
+
+        dialog.setContentView(box);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.7f);
+        }
+        napChoice = dialog;
+        dialog.setOnDismissListener(v -> napChoice = null);
+        dialog.show();
+        justNap.requestFocus();
     }
 
     private void showSetupScreen() {
@@ -297,13 +367,13 @@ public class MainActivity extends Activity {
         return background;
     }
 
-    /** Force stops the picked apps, tidies the other idle ones, then sleeps and wakes. */
-    private void startPowerNap() {
+    /** Force stops the picked apps if asked to, tidies the idle ones, then sleeps and wakes. */
+    private void startPowerNap(boolean closePicked) {
         if (!helperIsOn()) {
             showSetupScreen();
             return;
         }
-        closeThen(Apps.NAP, result -> {
+        closeThen(closePicked ? Apps.picked(this, Apps.NAP) : new ArrayList<>(), result -> {
             ActivityManager amgr = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
             if (amgr != null) {
                 for (String pkg : Apps.closable(this)) {
@@ -324,15 +394,14 @@ public class MainActivity extends Activity {
         void run(Closer.Result result);
     }
 
-    /** Force stops the apps picked for this button, then carries on whatever happened. */
-    private void closeThen(String list, AfterClosing next) {
+    /** Force stops these apps, then carries on whatever happened. */
+    private void closeThen(List<String> pkgs, AfterClosing next) {
         if (busy) {
             return;
         }
         busy = true;
         cancelled = false;
         new Thread(() -> {
-            List<String> pkgs = Apps.picked(this, list);
             Closer.Result result = Closer.stop(getApplicationContext(), pkgs, new Closer.Progress() {
                 @Override
                 public void show(String text) {
@@ -416,7 +485,7 @@ public class MainActivity extends Activity {
             showSetupScreen();
             return;
         }
-        closeThen(Apps.REBOOT, result -> {
+        closeThen(Apps.picked(this, Apps.REBOOT), result -> {
             Toast.makeText(this, "Rebooting...", Toast.LENGTH_SHORT).show();
             if (!Apps.quiet(this) || result.adbFailed) {
                 rebootOnScreen();
