@@ -8,13 +8,11 @@ import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
-import java.util.List;
-
 /**
  * Three jobs, all only ever triggered by the user pressing a button in the app:
  *  1. Sleep: perform the global "lock screen" action.
- *  2. Reboot: after the app opens the Shield's Quick Settings panel, press
- *     "Reboot" there and "Reboot" again on its confirmation dialog.
+ *  2. Restart: open Android's own power menu and press "Restart", again if
+ *     the device asks to confirm.
  *  3. Force stop: open the info page of an app the user picked, press
  *     "Force stop", then "OK" on its confirmation.
  * It changes nothing else and acts only while one of these is running.
@@ -23,14 +21,10 @@ public class SleepAccessibilityService extends AccessibilityService {
 
     private static final String SETTINGS_PACKAGE = "com.android.tv.settings";
     private static final String PHONE_SETTINGS_PACKAGE = "com.android.settings";
-    private static final long ARM_WINDOW_MS = 25_000L;
+    private static final long RESTART_MS = 10_000L;
     private static final long FORCE_STOP_MS = 7_000L;
 
     private static SleepAccessibilityService instance;
-    private static volatile boolean rebootArmed;
-    private static volatile long armedAtMs;
-    private static volatile int rebootStage; // 0 = press panel row, 1 = press dialog button
-
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
@@ -45,40 +39,7 @@ public class SleepAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (!rebootArmed) {
-            return;
-        }
-        if (System.currentTimeMillis() - armedAtMs > ARM_WINDOW_MS) {
-            rebootArmed = false;
-            return;
-        }
-        CharSequence pkg = event.getPackageName();
-        if (pkg == null || !SETTINGS_PACKAGE.contentEquals(pkg)) {
-            return;
-        }
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) {
-            return;
-        }
-        try {
-            if (rebootStage == 0) {
-                // If the confirmation dialog is already up, jump to stage 1 logic.
-                if (!root.findAccessibilityNodeInfosByText("Reboot SHIELD").isEmpty()) {
-                    rebootStage = 1;
-                } else if (clickFirstWithText(root, "Reboot")) {
-                    rebootStage = 1;
-                    return;
-                }
-            }
-            if (rebootStage == 1
-                    && !root.findAccessibilityNodeInfosByText("Reboot SHIELD").isEmpty()) {
-                if (clickFirstWithText(root, "Reboot")) {
-                    rebootArmed = false; // Done: the Shield is rebooting.
-                }
-            }
-        } finally {
-            root.recycle();
-        }
+        // Nothing to watch for: each job looks at the screen itself while it runs.
     }
 
     @Override
@@ -95,15 +56,46 @@ public class SleepAccessibilityService extends AccessibilityService {
         return service.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
     }
 
-    /** Arms the one-shot reboot sequence. Returns false if the service is off. */
-    public static boolean armReboot() {
-        if (instance == null) {
+    /**
+     * Restarts through Android's power menu, which every brand has. Call off the
+     * main thread. Returns false, leaving any menu open, if it has no Restart button.
+     */
+    public static boolean restartOnScreen() {
+        SleepAccessibilityService service = instance;
+        if (service == null || !service.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)) {
             return false;
         }
-        rebootStage = 0;
-        armedAtMs = System.currentTimeMillis();
-        rebootArmed = true;
-        return true;
+        String[] names = {service.androidText("global_action_restart", "Restart"), "Restart", "Reboot"};
+        long end = System.currentTimeMillis() + RESTART_MS;
+        long pressedAt = 0;
+        int presses = 0;
+        while (System.currentTimeMillis() < end) {
+            Closer.pause(200);
+            if (System.currentTimeMillis() - pressedAt < 1_500) {
+                continue; // Let the device react, or show its confirmation.
+            }
+            AccessibilityNodeInfo root = service.getRootInActiveWindow();
+            CharSequence shown = root == null ? null : root.getPackageName();
+            if (shown == null || !("android".contentEquals(shown)
+                    || "com.android.systemui".contentEquals(shown))) {
+                continue;
+            }
+            for (String name : names) {
+                AccessibilityNodeInfo button = exact(root, name);
+                if (button != null && presses < 3 && service.click(button)) {
+                    pressedAt = System.currentTimeMillis();
+                    presses++;
+                    break;
+                }
+            }
+        }
+        return presses > 0;
+    }
+
+    /** Android's own wording, in the device's language. */
+    private String androidText(String name, String fallback) {
+        int id = Resources.getSystem().getIdentifier(name, "string", "android");
+        return id == 0 ? fallback : getString(id);
     }
 
     /** Leaves the last app info page. */
@@ -180,21 +172,14 @@ public class SleepAccessibilityService extends AccessibilityService {
     private static AccessibilityNodeInfo exact(AccessibilityNodeInfo root, String text) {
         for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(text)) {
             CharSequence value = node.getText();
+            if (value == null) {
+                value = node.getContentDescription();
+            }
             if (value != null && text.equalsIgnoreCase(value.toString().trim())) {
                 return node;
             }
         }
         return null;
-    }
-
-    private boolean clickFirstWithText(AccessibilityNodeInfo root, String text) {
-        List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByText(text);
-        for (AccessibilityNodeInfo node : nodes) {
-            if (click(node)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Clicks the node if clickable, otherwise walks up to a clickable ancestor. */

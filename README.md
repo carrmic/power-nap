@@ -14,12 +14,12 @@ It is made for a TV remote and tested on NVIDIA Shield (Android 11). It needs An
 
 ## Set up
 
-1. Download `PowerNap_1.6.apk` from the [Releases page](https://github.com/carrmic/power-nap/releases/latest) and install it.
+1. Download `PowerNap_1.7.apk` from the [Releases page](https://github.com/carrmic/power-nap/releases/latest) and install it.
 2. Open Power Nap. The first time, it shows **One setting needed**.
 3. Choose **Open Accessibility**, turn on **Power Nap**, then press Back to return.
    - If the device can't open Accessibility directly, choose **Open Settings**, then **Device Preferences > Accessibility**, and turn on Power Nap there.
 
-This helper is what lets Power Nap put the device to sleep and press Reboot and Force stop for you. It acts only when you press a button in the app.
+This helper is what lets Power Nap put the device to sleep and press Restart and Force stop for you. It acts only when you press a button in the app.
 
 ## The main screen
 
@@ -50,11 +50,13 @@ Try this first when an app is acting up or the device feels slow.
 
 Force stops the apps checked in the Full Reboot column, then restarts the device. Those apps stay off after the restart, so fewer apps compete to start at once.
 
-This only happens when you restart from Power Nap, not from the device's own menu or after a power cut. The button is shown only on devices with the Android TV Settings app.
+This only happens when you restart from Power Nap, not from the device's own menu or after a power cut. Without the quiet option below, Power Nap opens Android's power menu and presses **Restart** for you. If a device has no Restart button there, your apps are still closed and Power Nap asks you to restart from the device's own menu.
 
 ## Choose apps to close
 
 Each app has two checkboxes: **Power Nap** and **Full Reboot**. Check either one, both, or neither. Nothing is checked to begin with. Changes are saved right away. The Power Nap boxes are used when you choose **Close Apps & Nap**, and the Full Reboot boxes whenever you choose **Full Reboot**.
+
+Press **Right** to move from an app's name to its checkboxes. Pressing OK on a name does nothing, so you can't change a box by accident.
 
 ### Soft close and force stop
 
@@ -75,7 +77,7 @@ Each app has two checkboxes: **Power Nap** and **Full Reboot**. Check either one
 This option is at the top of the list and is off to begin with.
 
 - **Off:** Power Nap opens each checked app's info page and presses Force stop, then OK. You see the pages go by, about a second per app. Apps that are already stopped are skipped.
-- **On:** the apps close with nothing showing on screen. Their cards are also removed from the recent apps list, and Full Reboot restarts without opening Settings.
+- **On:** the apps close with nothing showing on screen. Their cards are also removed from the recent apps list, and Full Reboot restarts without opening the power menu.
 
 To turn it on:
 
@@ -87,7 +89,7 @@ If Network debugging is ever unavailable, Power Nap says so and closes the apps 
 
 **What this allows:** Network debugging gives strong control over a device. Power Nap uses it only to force stop the apps you checked, remove their cards and restart. It connects only to the device it is running on, never to another device or the internet. Leaving Network debugging on also lets computers on your network ask to connect, so approve only ones you recognize.
 
-This option works with Network debugging on port 5555, as on the Shield. It does not work with the Wireless debugging found on newer phones, which uses pairing and a changing port.
+This option works with Network debugging on port 5555, which many Android TV devices use. It does not work with the Wireless debugging found on newer phones, which uses pairing and a changing port.
 
 ## Protected apps
 
@@ -118,7 +120,7 @@ Everything is detected each time, so a new launcher or VPN app is covered automa
 
 | Permission | Why |
 |---|---|
-| Accessibility service | Sleep the device; press Reboot, Force stop and OK for you |
+| Accessibility service | Sleep the device; press Restart, Force stop and OK for you |
 | Close background apps | The soft close |
 | See installed apps | Show the app list |
 | Wake lock | Turn the screen back on after a nap |

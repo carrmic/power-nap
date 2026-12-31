@@ -101,13 +101,8 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
-        boolean canReboot = tvRebootAvailable(this);
         TextView msg = new TextView(this);
-        if (canReboot) {
-            msg.setText("Takes a quick nap, and wakes up fresh.\nPress DOWN for a full Reboot.");
-        } else {
-            msg.setText("Takes a quick nap, and wakes up fresh.");
-        }
+        msg.setText("Takes a quick nap, and wakes up fresh.\nPress DOWN for a full Reboot.");
         msg.setTextColor(Color.rgb(190, 200, 220));
         msg.setTextSize(22);
         msg.setGravity(Gravity.CENTER);
@@ -131,15 +126,13 @@ public class MainActivity extends Activity {
         });
         root.addView(napBtn);
 
-        if (canReboot) {
-            Button rebootBtn = makeButton("Full Reboot", 22, d);
-            LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            rebootLp.topMargin = (int) (18 * d);
-            rebootBtn.setLayoutParams(rebootLp);
-            rebootBtn.setOnClickListener(v -> startReboot());
-            root.addView(rebootBtn);
-        }
+        Button rebootBtn = makeButton("Full Reboot", 22, d);
+        LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rebootLp.topMargin = (int) (18 * d);
+        rebootBtn.setLayoutParams(rebootLp);
+        rebootBtn.setOnClickListener(v -> startReboot());
+        root.addView(rebootBtn);
 
         Button appsBtn = makeButton("Choose apps to close", 18, d);
         LinearLayout.LayoutParams appsLp = new LinearLayout.LayoutParams(
@@ -234,9 +227,7 @@ public class MainActivity extends Activity {
 
         TextView msg = new TextView(this);
         if (!manualFallback) {
-            msg.setText(tvRebootAvailable(this)
-                    ? "Power Nap needs its helper turned on before it can sleep or reboot.\n\n"
-                    : "Power Nap needs its helper turned on before it can sleep.\n\n");
+            msg.setText("Power Nap needs its helper turned on before it can sleep or reboot.\n\n");
             msg.append("1. Choose Open Accessibility.\n"
                     + "2. Turn on Power Nap.\n"
                     + "3. Press Back to return here.");
@@ -462,55 +453,23 @@ public class MainActivity extends Activity {
         }, 900);
     }
 
-    /**
-     * A normal app may not reboot the device, so this opens the device
-     * Quick Settings panel and lets the accessibility helper press
-     * "Reboot" and then "Reboot" again on the confirmation dialog.
-     */
-    /** Full Reboot is offered only when the Android TV Settings app is present. */
-    static boolean tvRebootAvailable(Context context) {
-        try {
-            context.getPackageManager().getPackageInfo("com.android.tv.settings", 0);
-            return true;
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
     private void startReboot() {
-        if (!tvRebootAvailable(this)) {
-            return;
-        }
         if (!helperIsOn()) {
             showSetupScreen();
             return;
         }
         closeThen(Apps.picked(this, Apps.REBOOT), result -> {
             Toast.makeText(this, "Rebooting...", Toast.LENGTH_SHORT).show();
-            if (!Apps.quiet(this) || result.adbFailed) {
-                rebootOnScreen();
-                return;
-            }
+            boolean quiet = Apps.quiet(this) && !result.adbFailed;
             new Thread(() -> {
-                if (!Closer.quietReboot(getApplicationContext())) {
-                    runOnUiThread(this::rebootOnScreen);
+                if ((quiet && Closer.quietReboot(getApplicationContext()))
+                        || SleepAccessibilityService.restartOnScreen()) {
+                    return;
                 }
+                runOnUiThread(() -> Toast.makeText(getApplicationContext(),
+                        "Your apps are closed. Now restart from your device's own menu.",
+                        Toast.LENGTH_LONG).show());
             }).start();
         });
-    }
-
-    private void rebootOnScreen() {
-        if (!SleepAccessibilityService.armReboot()) {
-            showSetupScreen();
-            return;
-        }
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_SETTINGS)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception ignored) {
-            }
-            finish();
-        }, 600);
     }
 }

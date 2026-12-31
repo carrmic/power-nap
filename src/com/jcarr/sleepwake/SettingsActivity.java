@@ -25,7 +25,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Picks which apps are force stopped before a Power Nap or a Full Reboot. */
+/**
+ * Picks which apps are force stopped before a Power Nap or a Full Reboot.
+ * The highlight moves over names and checkboxes separately, and OK does nothing
+ * on a name, so a checkbox can't be changed by a stray press.
+ */
 public class SettingsActivity extends Activity {
 
     private static final int COLUMN_DP = 124;
@@ -39,13 +43,13 @@ public class SettingsActivity extends Activity {
     private TextView quietHelp;
     private boolean connecting;
     private final List<View> protectedRows = new ArrayList<>();
+    private final List<View> protectedNames = new ArrayList<>();
     private final List<View> protectedCells = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         d = getResources().getDisplayMetrics().density;
-        boolean canReboot = MainActivity.tvRebootAvailable(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -70,9 +74,7 @@ public class SettingsActivity extends Activity {
         header.setPadding(dp(12), dp(12), dp(12), dp(6));
         header.addView(text("App", 15, GREY), weight());
         header.addView(columnTitle("Power Nap"));
-        if (canReboot) {
-            header.addView(columnTitle("Full Reboot"));
-        }
+        header.addView(columnTitle("Full Reboot"));
         root.addView(header);
 
         LinearLayout rows = new LinearLayout(this);
@@ -88,8 +90,13 @@ public class SettingsActivity extends Activity {
             labels.put(pkg, Apps.label(this, pkg));
         }
         pkgs.sort((a, b) -> labels.get(a).compareToIgnoreCase(labels.get(b)));
+        View above = quietRow;
         for (String pkg : pkgs) {
-            rows.addView(appRow(pkg, labels.get(pkg), null, canReboot));
+            rows.addView(appRow(pkg, labels.get(pkg), null));
+        }
+        if (!pkgs.isEmpty()) {
+            joinSections(above, rows.getChildAt(0));
+            above = rows.getChildAt(rows.getChildCount() - 1);
         }
         if (!reasons.isEmpty()) {
             TextView protectedTitle = text("Protected apps", 22, Color.WHITE);
@@ -99,14 +106,17 @@ public class SettingsActivity extends Activity {
                     + "or VPN connection until you turn it back on.", 15, GREY);
             why.setPadding(dp(12), dp(2), dp(12), dp(8));
             rows.addView(why);
-            rows.addView(overrideRow());
+            View overrideRow = overrideRow();
+            rows.addView(overrideRow);
+            joinSections(above, overrideRow);
             List<String> guarded = new ArrayList<>(reasons.keySet());
             guarded.sort((a, b) -> labels.get(a).compareToIgnoreCase(labels.get(b)));
             for (String pkg : guarded) {
-                View row = appRow(pkg, labels.get(pkg), reasons.get(pkg), canReboot);
+                View row = appRow(pkg, labels.get(pkg), reasons.get(pkg));
                 protectedRows.add(row);
                 rows.addView(row);
             }
+            joinSections(overrideRow, protectedRows.get(0));
             enableProtected(Apps.override(this));
         }
         ScrollView scroll = new ScrollView(this);
@@ -115,50 +125,26 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         setContentView(root);
-        quietRow.requestFocus();
+        ((ViewGroup) quietRow).getChildAt(0).requestFocus();
     }
 
     private View quietRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(8), dp(12), dp(8));
-        row.setFocusable(true);
-        row.setClickable(true);
-        highlight(row, Color.rgb(20, 26, 42));
-
-        quietBox = new CheckBox(this);
-        quietBox.setFocusable(false);
-        quietBox.setClickable(false);
-        quietBox.setChecked(Apps.quiet(this));
-        row.addView(quietBox);
-
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(dp(10), 0, 0, 0);
+        words.setPadding(dp(12), dp(8), dp(12), dp(8));
         words.addView(text("Close apps quietly in the background", 19, Color.WHITE));
         quietHelp = text(QUIET_HELP, 15, GREY);
         words.addView(quietHelp);
-        row.addView(words, weight());
-        row.setOnClickListener(v -> toggleQuiet());
-        return row;
+
+        quietBox = checkBox("Close apps quietly in the background", Apps.quiet(this));
+        return optionRow(words, quietBox, this::toggleQuiet);
     }
 
     private View overrideRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(4), dp(12), dp(4));
-        row.setFocusable(true);
-        row.setClickable(true);
-        highlight(row, Color.rgb(20, 26, 42));
-        CheckBox box = new CheckBox(this);
-        box.setFocusable(false);
-        box.setClickable(false);
-        box.setChecked(Apps.override(this));
-        row.addView(box);
         TextView words = text("Allow closing these apps (not recommended)", 18, Color.WHITE);
-        words.setPadding(dp(10), 0, 0, 0);
-        row.addView(words, weight());
-        row.setOnClickListener(v -> {
+        words.setPadding(dp(12), dp(9), dp(12), dp(9));
+        CheckBox box = checkBox("Allow closing these apps", Apps.override(this));
+        return optionRow(words, box, () -> {
             box.setChecked(!box.isChecked());
             Apps.setOverride(this, box.isChecked());
             for (View cell : protectedCells) {
@@ -166,13 +152,41 @@ public class SettingsActivity extends Activity {
             }
             enableProtected(box.isChecked());
         });
+    }
+
+    private View optionRow(View words, CheckBox box, Runnable onPress) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, 0, dp(12), 0);
+        row.setBackground(background(Color.rgb(20, 26, 42), false));
+        words.setFocusable(true);
+        words.setId(View.generateViewId());
+        highlight(words, Color.TRANSPARENT);
+        row.addView(words, weight());
+        row.addView(cell(box, onPress));
         return row;
     }
 
-    /** Dim and out of reach unless the override is on. */
+    /** Moving up or down into another section always lands on its name, never on a checkbox. */
+    private static void joinSections(View upperRow, View lowerRow) {
+        ViewGroup upper = (ViewGroup) upperRow;
+        ViewGroup lower = (ViewGroup) lowerRow;
+        for (int i = 0; i < upper.getChildCount(); i++) {
+            upper.getChildAt(i).setNextFocusDownId(lower.getChildAt(0).getId());
+        }
+        for (int i = 0; i < lower.getChildCount(); i++) {
+            lower.getChildAt(i).setNextFocusUpId(upper.getChildAt(0).getId());
+        }
+    }
+
+    /** Dim and locked unless the override is on. The names can still be scrolled through. */
     private void enableProtected(boolean on) {
         for (View row : protectedRows) {
             row.setAlpha(on ? 1f : 0.4f);
+        }
+        for (View name : protectedNames) {
+            // Otherwise RIGHT would jump to an unlocked checkbox in another row.
+            name.setNextFocusRightId(on ? View.NO_ID : name.getId());
         }
         for (View cell : protectedCells) {
             cell.setFocusable(on);
@@ -217,17 +231,24 @@ public class SettingsActivity extends Activity {
     }
 
     /** The reason is given only for protected apps. */
-    private View appRow(String pkg, String label, String reason, boolean canReboot) {
+    private View appRow(String pkg, String label, String reason) {
         LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(1), dp(12), dp(1));
+        row.setPadding(0, dp(1), dp(12), dp(1));
+
+        LinearLayout app = new LinearLayout(this);
+        app.setGravity(Gravity.CENTER_VERTICAL);
+        app.setPadding(dp(12), 0, dp(8), 0);
+        app.setFocusable(true);
+        app.setId(View.generateViewId());
+        highlight(app, Color.TRANSPARENT);
+        row.addView(app, new LinearLayout.LayoutParams(0, dp(42), 1));
 
         ImageView icon = new ImageView(this);
         try {
             icon.setImageDrawable(getPackageManager().getApplicationIcon(pkg));
         } catch (PackageManager.NameNotFoundException ignored) {
         }
-        row.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        app.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
 
         TextView name = text(label, 18, Color.WHITE);
         if (reason != null) {
@@ -236,33 +257,27 @@ public class SettingsActivity extends Activity {
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             name.setText(words);
         }
-        name.setPadding(dp(12), 0, dp(8), 0);
+        name.setPadding(dp(12), 0, 0, 0);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(name, weight());
+        app.addView(name, weight());
 
-        row.addView(cell(pkg, label + ", Power Nap", Apps.NAP, reason != null));
-        if (canReboot) {
-            row.addView(cell(pkg, label + ", Full Reboot", Apps.REBOOT, reason != null));
+        View nap = appCell(pkg, label + ", Power Nap", Apps.NAP, reason != null);
+        View reboot = appCell(pkg, label + ", Full Reboot", Apps.REBOOT, reason != null);
+        row.addView(nap);
+        row.addView(reboot);
+        if (reason != null) {
+            protectedNames.add(app);
+            protectedCells.add(nap);
+            protectedCells.add(reboot);
         }
         return row;
     }
 
-    private View cell(String pkg, String description, String list, boolean guarded) {
-        FrameLayout cell = new FrameLayout(this);
-        cell.setLayoutParams(new LinearLayout.LayoutParams(dp(COLUMN_DP), dp(42)));
-        cell.setFocusable(true);
-        cell.setClickable(true);
-        highlight(cell, Color.TRANSPARENT);
-
-        CheckBox box = new CheckBox(this);
-        box.setFocusable(false);
-        box.setClickable(false);
-        box.setChecked(Apps.isPicked(this, list, pkg) && (!guarded || Apps.override(this)));
-        box.setContentDescription(description);
-        cell.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        cell.setOnClickListener(v -> {
+    private View appCell(String pkg, String description, String list, boolean guarded) {
+        CheckBox box = checkBox(description,
+                Apps.isPicked(this, list, pkg) && (!guarded || Apps.override(this)));
+        return cell(box, () -> {
             box.setChecked(!box.isChecked());
             if (guarded) {
                 Apps.setProtectedPicked(this, list, pkg, box.isChecked());
@@ -270,9 +285,27 @@ public class SettingsActivity extends Activity {
                 Apps.setPicked(this, list, pkg, box.isChecked());
             }
         });
-        if (guarded) {
-            protectedCells.add(cell);
-        }
+    }
+
+    private CheckBox checkBox(String description, boolean checked) {
+        CheckBox box = new CheckBox(this);
+        box.setFocusable(false);
+        box.setClickable(false);
+        box.setChecked(checked);
+        box.setContentDescription(description);
+        return box;
+    }
+
+    /** One checkbox, with room around it for the highlight. */
+    private View cell(CheckBox box, Runnable onPress) {
+        FrameLayout cell = new FrameLayout(this);
+        cell.setLayoutParams(new LinearLayout.LayoutParams(dp(COLUMN_DP), dp(42)));
+        cell.setFocusable(true);
+        cell.setClickable(true);
+        highlight(cell, Color.TRANSPARENT);
+        cell.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        cell.setOnClickListener(v -> onPress.run());
         return cell;
     }
 
