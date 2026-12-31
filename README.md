@@ -6,11 +6,13 @@
 
 **Need a fresh start?** Full Reboot shuts down the apps you choose before restarting, so they don't all come crowding back in. No more waiting around for your device to catch up. It's ready when you are.
 
+**Perfect for Android TV boxes.** NVIDIA Shield testing showed significantly less lag after a restart, with gains across the board: less processor work, less waiting on storage, and more free memory during startup.
+
 ## What it does
 
 A small app for Android TV that freshens up a device that has been running too long. It closes apps, sleeps the device for a few seconds and wakes it again, or restarts it completely. You can choose apps to be shut down fully so they stop running in the background.
 
-It is made for a TV remote and tested on NVIDIA Shield (Android 11). It needs Android 9 or newer.
+It is made for a TV remote and needs Android 9 or newer.
 
 ## Set up
 
