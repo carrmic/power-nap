@@ -1,5 +1,13 @@
 # Power Nap
 
+**Give your Android device a Power Nap.** Seven seconds of sleep, no more background clutter, or a restart that's ready in half the time and comes back clean.
+
+**Sluggish menus? Laggy apps?** A quick nap clears out what's been piling up in the background, and your device wakes up snappy and responsive again.
+
+**Need a fresh start?** Full Reboot shuts down the apps you choose before restarting, so they don't all come crowding back in. No more waiting around for your device to catch up. It's ready when you are.
+
+## What it does
+
 A small app for Android TV that freshens up a device that has been running too long. It closes apps, sleeps the device for a few seconds and wakes it again, or restarts it completely. You can choose apps to be shut down fully so they stop running in the background.
 
 It is made for a TV remote and tested on NVIDIA Shield (Android 11). It needs Android 9 or newer.
