@@ -6,7 +6,8 @@ Power Nap tidies idle apps, sleeps the device for a few seconds, and wakes it ag
 
 - Power Nap stops idle third-party apps, except the launcher, VPN apps, accessibility apps, and device-admin apps.
 - It then sleeps the device and wakes it about 7 seconds later.
-- Full Reboot opens Settings and presses the device's own Reboot choice, where that screen offers one. This was tested on NVIDIA Shield.
+- Full Reboot opens Settings and presses the device's own Reboot choice, where that screen offers one. This was tested on NVIDIA Shield. The Full Reboot button is shown only when the Android TV Settings app is present.
+- The screen follows the device rotation.
 - If the helper is off, Power Nap opens a setup screen. It first tries to open Accessibility. If that screen cannot be opened directly, it explains how to turn the helper on from Settings.
 
 ## What it is for
@@ -15,7 +16,7 @@ It is for a device that has been left running and needs a quick refresh, with a 
 
 ## Install
 
-1. Download `PowerNapTV_1.1.apk` from the Releases page.
+1. Download `PowerNap_1.3.apk` from the Releases page.
 2. Install it.
 3. Open Power Nap and follow the setup screen to turn on its helper.
 

@@ -13,7 +13,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -67,6 +66,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        showingSetup = false;
+        mainVisible = false;
+        showCurrentScreen();
+    }
+
     private void showMainScreen() {
         showingSetup = false;
         mainVisible = true;
@@ -81,8 +88,13 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
+        boolean canReboot = tvRebootAvailable();
         TextView msg = new TextView(this);
-        msg.setText("Takes a quick nap, and wakes up fresh.\nPress DOWN for a full Reboot.");
+        if (canReboot) {
+            msg.setText("Takes a quick nap, and wakes up fresh.\nPress DOWN for a full Reboot.");
+        } else {
+            msg.setText("Takes a quick nap, and wakes up fresh.");
+        }
         msg.setTextColor(Color.rgb(190, 200, 220));
         msg.setTextSize(22);
         msg.setGravity(Gravity.CENTER);
@@ -100,13 +112,15 @@ public class MainActivity extends Activity {
         napBtn.setOnClickListener(v -> startPowerNap());
         root.addView(napBtn);
 
-        Button rebootBtn = makeButton("Full Reboot", 22, d);
-        LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rebootLp.topMargin = (int) (18 * d);
-        rebootBtn.setLayoutParams(rebootLp);
-        rebootBtn.setOnClickListener(v -> startReboot());
-        root.addView(rebootBtn);
+        if (canReboot) {
+            Button rebootBtn = makeButton("Full Reboot", 22, d);
+            LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rebootLp.topMargin = (int) (18 * d);
+            rebootBtn.setLayoutParams(rebootLp);
+            rebootBtn.setOnClickListener(v -> startReboot());
+            root.addView(rebootBtn);
+        }
 
         TextView hint = new TextView(this);
         hint.setText("Press BACK to cancel");
@@ -139,8 +153,10 @@ public class MainActivity extends Activity {
 
         TextView msg = new TextView(this);
         if (!manualFallback) {
-            msg.setText("Power Nap needs its helper turned on before it can sleep or reboot.\n\n"
-                    + "1. Choose Open Accessibility.\n"
+            msg.setText(tvRebootAvailable()
+                    ? "Power Nap needs its helper turned on before it can sleep or reboot.\n\n"
+                    : "Power Nap needs its helper turned on before it can sleep.\n\n");
+            msg.append("1. Choose Open Accessibility.\n"
                     + "2. Turn on Power Nap.\n"
                     + "3. Press Back to return here.");
         } else {
@@ -246,29 +262,28 @@ public class MainActivity extends Activity {
         btn.setText(text);
         btn.setTextSize(textSizeSp);
         btn.setAllCaps(false);
-        btn.setBackground(makeButtonBackground(d));
+        btn.setFocusable(true);
+        btn.setFocusableInTouchMode(true);
+        btn.setBackground(makeButtonBackground(d, false));
         btn.setPadding((int) (30 * d), (int) (14 * d), (int) (30 * d), (int) (14 * d));
+        btn.setOnFocusChangeListener((v, hasFocus) ->
+                v.setBackground(makeButtonBackground(d, hasFocus)));
         return btn;
     }
 
-    /** Dark button normally; thick amber outline while it holds the remote focus. */
-    private static StateListDrawable makeButtonBackground(float d) {
+    /** Dark button normally; thick amber outline while it holds focus, including on a touch screen. */
+    private static GradientDrawable makeButtonBackground(float d, boolean focused) {
         int corner = (int) (10 * d);
-
-        GradientDrawable normal = new GradientDrawable();
-        normal.setColor(Color.rgb(34, 40, 56));
-        normal.setCornerRadius(corner);
-        normal.setStroke((int) (1 * d), Color.rgb(96, 106, 128));
-
-        GradientDrawable focused = new GradientDrawable();
-        focused.setColor(Color.rgb(52, 60, 82));
-        focused.setCornerRadius(corner);
-        focused.setStroke((int) (4 * d), Color.rgb(255, 196, 0));
-
-        StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, focused);
-        states.addState(new int[]{}, normal);
-        return states;
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(corner);
+        if (focused) {
+            background.setColor(Color.rgb(52, 60, 82));
+            background.setStroke((int) (4 * d), Color.rgb(255, 196, 0));
+        } else {
+            background.setColor(Color.rgb(34, 40, 56));
+            background.setStroke((int) (1 * d), Color.rgb(96, 106, 128));
+        }
+        return background;
     }
 
     /** Tidy idle apps first (best effort), then the quick sleep/self-wake. */
@@ -388,7 +403,20 @@ public class MainActivity extends Activity {
      * Quick Settings panel and lets the accessibility helper press
      * "Reboot" and then "Reboot" again on the confirmation dialog.
      */
+    /** Full Reboot is offered only when the Android TV Settings app is present. */
+    private boolean tvRebootAvailable() {
+        try {
+            getPackageManager().getPackageInfo("com.android.tv.settings", 0);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private void startReboot() {
+        if (!tvRebootAvailable()) {
+            return;
+        }
         if (!helperIsOn() || !SleepAccessibilityService.armReboot()) {
             showSetupScreen();
             return;
