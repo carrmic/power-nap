@@ -4,12 +4,9 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
-import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -23,16 +20,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * One screen, two choices:
- *  - Power Nap (default): gently tidy idle third-party apps (list computed
- *    on the spot, with automatic protections), then a quick sleep/self-wake.
- *  - Full Reboot: hands off to the device Quick Settings reboot.
+ *  - Power Nap (default): force stop the apps picked for it, gently tidy the
+ *    other idle third-party apps, then a quick sleep/self-wake.
+ *  - Full Reboot: force stop the apps picked for it, then restart.
+ * The apps for each are picked in SettingsActivity.
  * If the accessibility helper is off, the first screen walks the user
  * through turning it on.
  */
@@ -43,6 +38,9 @@ public class MainActivity extends Activity {
     private boolean showingSetup;
     private boolean mainVisible;
     private boolean manualFallback;
+    private boolean busy;
+    private volatile boolean cancelled;
+    private TextView status;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -88,7 +86,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
-        boolean canReboot = tvRebootAvailable();
+        boolean canReboot = tvRebootAvailable(this);
         TextView msg = new TextView(this);
         if (canReboot) {
             msg.setText("Takes a quick nap, and wakes up fresh.\nPress DOWN for a full Reboot.");
@@ -122,7 +120,20 @@ public class MainActivity extends Activity {
             root.addView(rebootBtn);
         }
 
+        Button appsBtn = makeButton("Choose apps to close", 18, d);
+        LinearLayout.LayoutParams appsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        appsLp.topMargin = (int) (18 * d);
+        appsBtn.setLayoutParams(appsLp);
+        appsBtn.setOnClickListener(v -> {
+            if (!busy) {
+                startActivity(new Intent(this, SettingsActivity.class));
+            }
+        });
+        root.addView(appsBtn);
+
         TextView hint = new TextView(this);
+        status = hint;
         hint.setText("Press BACK to cancel");
         hint.setTextColor(Color.rgb(120, 130, 150));
         hint.setTextSize(16);
@@ -153,7 +164,7 @@ public class MainActivity extends Activity {
 
         TextView msg = new TextView(this);
         if (!manualFallback) {
-            msg.setText(tvRebootAvailable()
+            msg.setText(tvRebootAvailable(this)
                     ? "Power Nap needs its helper turned on before it can sleep or reboot.\n\n"
                     : "Power Nap needs its helper turned on before it can sleep.\n\n");
             msg.append("1. Choose Open Accessibility.\n"
@@ -286,23 +297,74 @@ public class MainActivity extends Activity {
         return background;
     }
 
-    /** Tidy idle apps first (best effort), then the quick sleep/self-wake. */
+    /** Force stops the picked apps, tidies the other idle ones, then sleeps and wakes. */
     private void startPowerNap() {
         if (!helperIsOn()) {
             showSetupScreen();
             return;
         }
-        List<String> pkgs = computeTidyList();
-        ActivityManager amgr = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-        if (amgr != null) {
-            for (String pkg : pkgs) {
-                try {
-                    amgr.killBackgroundProcesses(pkg);
-                } catch (Exception ignored) {
+        closeThen(Apps.NAP, result -> {
+            ActivityManager amgr = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (amgr != null) {
+                for (String pkg : Apps.closable(this)) {
+                    try {
+                        amgr.killBackgroundProcesses(pkg);
+                    } catch (Exception ignored) {
+                    }
                 }
             }
+            if (result.usedScreen) {
+                SleepAccessibilityService.goHome();
+            }
+            scheduleWakeAndSleep("Tidying up, then napping...");
+        });
+    }
+
+    private interface AfterClosing {
+        void run(Closer.Result result);
+    }
+
+    /** Force stops the apps picked for this button, then carries on whatever happened. */
+    private void closeThen(String list, AfterClosing next) {
+        if (busy) {
+            return;
         }
-        scheduleWakeAndSleep("Tidying up, then napping...");
+        busy = true;
+        cancelled = false;
+        new Thread(() -> {
+            List<String> pkgs = Apps.picked(this, list);
+            Closer.Result result = Closer.stop(getApplicationContext(), pkgs, new Closer.Progress() {
+                @Override
+                public void show(String text) {
+                    runOnUiThread(() -> status.setText(text));
+                }
+
+                @Override
+                public boolean cancelled() {
+                    return cancelled;
+                }
+            });
+            runOnUiThread(() -> {
+                busy = false;
+                if (cancelled) {
+                    return;
+                }
+                if (!result.notStopped.isEmpty()) {
+                    Toast.makeText(getApplicationContext(), "Couldn't close "
+                            + Apps.label(this, result.notStopped.get(0))
+                            + (result.notStopped.size() > 1
+                            ? " and " + (result.notStopped.size() - 1) + " more" : ""),
+                            Toast.LENGTH_LONG).show();
+                }
+                next.run(result);
+            });
+        }).start();
+    }
+
+    @Override
+    public void onBackPressed() {
+        cancelled = true;
+        super.onBackPressed();
     }
 
     /**
@@ -332,81 +394,14 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Computes the tidy list on the spot: all third-party apps, minus
-     * automatic protections (this app, the current Home launcher, apps with
-     * an enabled accessibility service, apps declaring a VPN service, and
-     * active device admins). No package names are hard-coded.
-     */
-    private List<String> computeTidyList() {
-        PackageManager pm = getPackageManager();
-        Set<String> excluded = new HashSet<>();
-        excluded.add(getPackageName());
-
-        // Current Home launcher
-        Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-        ResolveInfo home = pm.resolveActivity(homeIntent, 0);
-        if (home != null && home.activityInfo != null) {
-            excluded.add(home.activityInfo.packageName);
-        }
-
-        // Apps with an enabled accessibility service
-        String enabled = Settings.Secure.getString(getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        if (enabled != null) {
-            for (String component : enabled.split(":")) {
-                int slash = component.indexOf('/');
-                if (slash > 0) {
-                    excluded.add(component.substring(0, slash));
-                }
-            }
-        }
-
-        // Apps declaring a VPN service
-        List<ResolveInfo> vpnServices =
-                pm.queryIntentServices(new Intent("android.net.VpnService"), 0);
-        for (ResolveInfo ri : vpnServices) {
-            if (ri.serviceInfo != null) {
-                excluded.add(ri.serviceInfo.packageName);
-            }
-        }
-
-        // Active device admins
-        DevicePolicyManager dpm =
-                (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
-        if (dpm != null) {
-            List<ComponentName> admins = dpm.getActiveAdmins();
-            if (admins != null) {
-                for (ComponentName admin : admins) {
-                    excluded.add(admin.getPackageName());
-                }
-            }
-        }
-
-        List<String> targets = new ArrayList<>();
-        List<ApplicationInfo> apps = pm.getInstalledApplications(0);
-        for (ApplicationInfo app : apps) {
-            boolean system = (app.flags & (ApplicationInfo.FLAG_SYSTEM
-                    | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
-            if (system) {
-                continue;
-            }
-            if (excluded.contains(app.packageName)) {
-                continue;
-            }
-            targets.add(app.packageName);
-        }
-        return targets;
-    }
-
-    /**
      * A normal app may not reboot the device, so this opens the device
      * Quick Settings panel and lets the accessibility helper press
      * "Reboot" and then "Reboot" again on the confirmation dialog.
      */
     /** Full Reboot is offered only when the Android TV Settings app is present. */
-    private boolean tvRebootAvailable() {
+    static boolean tvRebootAvailable(Context context) {
         try {
-            getPackageManager().getPackageInfo("com.android.tv.settings", 0);
+            context.getPackageManager().getPackageInfo("com.android.tv.settings", 0);
             return true;
         } catch (Exception ignored) {
             return false;
@@ -414,14 +409,32 @@ public class MainActivity extends Activity {
     }
 
     private void startReboot() {
-        if (!tvRebootAvailable()) {
+        if (!tvRebootAvailable(this)) {
             return;
         }
-        if (!helperIsOn() || !SleepAccessibilityService.armReboot()) {
+        if (!helperIsOn()) {
             showSetupScreen();
             return;
         }
-        Toast.makeText(this, "Rebooting...", Toast.LENGTH_SHORT).show();
+        closeThen(Apps.REBOOT, result -> {
+            Toast.makeText(this, "Rebooting...", Toast.LENGTH_SHORT).show();
+            if (!Apps.quiet(this) || result.adbFailed) {
+                rebootOnScreen();
+                return;
+            }
+            new Thread(() -> {
+                if (!Closer.quietReboot(getApplicationContext())) {
+                    runOnUiThread(this::rebootOnScreen);
+                }
+            }).start();
+        });
+    }
+
+    private void rebootOnScreen() {
+        if (!SleepAccessibilityService.armReboot()) {
+            showSetupScreen();
+            return;
+        }
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             try {
                 startActivity(new Intent(Settings.ACTION_SETTINGS)
