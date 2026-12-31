@@ -8,7 +8,7 @@
 
 **Need a fresh start?** Full Reboot shuts down the apps you choose before restarting, so they don't all come crowding back in. No more waiting around for your device to catch up. It's ready when you are.
 
-**Perfect for Android TV boxes.** NVIDIA Shield testing showed zero lag moments after restart, with significant gains across the board. Close Apps & Nap nearly doubled the available memory with six streaming apps open, no restart needed.
+**Perfect for Android TV boxes.** NVIDIA Shield testing showed no noticeable lag moments after restart, with significant gains across the board. Close Apps & Nap nearly doubled the available memory with six streaming apps open, no restart needed.
 
 ## What it does
 
