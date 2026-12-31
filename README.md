@@ -16,7 +16,7 @@ A small app for Android TV that freshens up a device that has been running too l
 
 **A real power nap.** Going to sleep makes apps let go of the screen and video player, and waking up makes them start fresh. That can clear up frozen video, stutters and other glitches without a restart.
 
-It is made for a TV remote and needs Android 9 or newer.
+It is made for a TV remote or touchscreen and needs Android 9 or newer.
 
 ## Set up
 
@@ -62,7 +62,7 @@ This only happens when you restart from Power Nap, not from the device's own men
 
 Each app has two checkboxes: **Power Nap** and **Full Reboot**. Check either one, both, or neither. Nothing is checked to begin with. Changes are saved right away. The Power Nap boxes are used when you choose **Close Apps & Nap**, and the Full Reboot boxes whenever you choose **Full Reboot**.
 
-Press **Right** to move from an app's name to its checkboxes. Pressing OK on a name does nothing, so you can't change a box by accident.
+Press **Right** to move from an app's name to its checkboxes. Pressing OK on a name does nothing, so you can't change a box by accident. On a touchscreen, just tap the checkbox.
 
 ### Soft close and force stop
 
