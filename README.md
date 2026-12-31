@@ -14,6 +14,8 @@
 
 A small app for Android TV that freshens up a device that has been running too long. It closes apps, sleeps the device for a few seconds and wakes it again, or restarts it completely. You can choose apps to be shut down fully so they stop running in the background.
 
+**A real power nap.** Going to sleep makes apps let go of the screen and video player, and waking up makes them start fresh. That can clear up frozen video, stutters and other glitches without a restart.
+
 It is made for a TV remote and needs Android 9 or newer.
 
 ## Set up
