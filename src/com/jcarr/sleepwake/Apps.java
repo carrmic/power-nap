@@ -132,7 +132,8 @@ final class Apps {
 
     /**
      * Third-party apps that lose something when force stopped, with the reason:
-     * their accessibility service is switched off, or their VPN disconnects.
+     * their accessibility service is switched off, their VPN disconnects, or
+     * Android switches to another keyboard. Every keyboard counts, in use or not.
      * Found by looking at the device, never by name.
      */
     static Map<String, String> protectedApps(Context context) {
@@ -154,6 +155,15 @@ final class Apps {
                 vpns.add(ri.serviceInfo.packageName);
             }
         }
+        String keyboard = Settings.Secure.getString(context.getContentResolver(),
+                Settings.Secure.DEFAULT_INPUT_METHOD);
+        keyboard = keyboard == null ? "" : keyboard.split("/")[0];
+        Set<String> keyboards = new HashSet<>();
+        for (ResolveInfo ri : pm.queryIntentServices(new Intent("android.view.InputMethod"), 0)) {
+            if (ri.serviceInfo != null) {
+                keyboards.add(ri.serviceInfo.packageName);
+            }
+        }
         Set<String> kept = prefs(context).getStringSet(KEPT, new HashSet<>());
         Set<String> skip = neverListed(context);
 
@@ -166,6 +176,8 @@ final class Apps {
                 result.put(pkg, "VPN");
             } else if (helpers.contains(pkg)) {
                 result.put(pkg, "accessibility helper");
+            } else if (keyboards.contains(pkg)) {
+                result.put(pkg, pkg.equals(keyboard) ? "keyboard, in use" : "keyboard");
             } else if (kept.contains(pkg)) {
                 result.put(pkg, "accessibility helper, now off");
             }

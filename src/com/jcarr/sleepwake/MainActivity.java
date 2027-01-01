@@ -12,6 +12,7 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -159,6 +160,7 @@ public class MainActivity extends Activity {
         root.addView(hint);
 
         setContentView(root);
+        napBtn.setFocusedByDefault(true);
         napBtn.requestFocus();
     }
 
@@ -335,15 +337,17 @@ public class MainActivity extends Activity {
         btn.setTextSize(textSizeSp);
         btn.setAllCaps(false);
         btn.setFocusable(true);
-        btn.setFocusableInTouchMode(true);
-        btn.setBackground(makeButtonBackground(d, false));
+        // Not focusable in touch mode: that would make the first tap only highlight it.
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[] {android.R.attr.state_pressed}, makeButtonBackground(d, true));
+        background.addState(new int[] {android.R.attr.state_focused}, makeButtonBackground(d, true));
+        background.addState(new int[0], makeButtonBackground(d, false));
+        btn.setBackground(background);
         btn.setPadding((int) (30 * d), (int) (14 * d), (int) (30 * d), (int) (14 * d));
-        btn.setOnFocusChangeListener((v, hasFocus) ->
-                v.setBackground(makeButtonBackground(d, hasFocus)));
         return btn;
     }
 
-    /** Dark button normally; thick amber outline while it holds focus, including on a touch screen. */
+    /** Dark button normally; thick amber outline while highlighted or being pressed. */
     private static GradientDrawable makeButtonBackground(float d, boolean focused) {
         int corner = (int) (10 * d);
         GradientDrawable background = new GradientDrawable();

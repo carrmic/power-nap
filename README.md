@@ -20,7 +20,7 @@ It is made for a TV remote or touchscreen and needs Android 9 or newer.
 
 ## Set up
 
-1. Download `PowerNap_1.7.apk` from the [Releases page](https://github.com/carrmic/power-nap/releases/latest) and install it.
+1. Download `PowerNap_1.8.apk` from the [Releases page](https://github.com/carrmic/power-nap/releases/latest) and install it.
 2. Open Power Nap. The first time, it shows **One setting needed**.
 3. Choose **Open Accessibility**, turn on **Power Nap**, then press Back to return.
    - If the device can't open Accessibility directly, choose **Open Settings**, then **Device Preferences > Accessibility**, and turn on Power Nap there.
@@ -99,9 +99,9 @@ This option works with Network debugging on port 5555, which many Android TV dev
 
 ## Protected apps
 
-Force stopping some apps breaks something until you fix it by hand: Android turns off an app's accessibility helper, and a VPN disconnects. Power Nap finds these apps by itself and shows them dimmed in a **Protected apps** section at the bottom of the list, with the reason beside each one. It never soft-closes them.
+Force stopping some apps breaks something until you fix it by hand: Android turns off an app's accessibility helper, a VPN disconnects, and your keyboard may switch to a different one. Power Nap finds these apps by itself, including every keyboard you have installed, and shows them dimmed in a **Protected apps** section at the bottom of the list, with the reason beside each one. It never soft-closes them.
 
-**Allow closing these apps (not recommended)** lets you check them like any other app. After one is force stopped, you may have to open it, turn its helper back on in Accessibility, or reconnect the VPN. Turning this off unchecks all of them and dims them again.
+**Allow closing these apps (not recommended)** lets you check them like any other app. After one is force stopped, you may have to open it, turn its helper back on in Accessibility, reconnect the VPN, or choose your keyboard again. Turning this off unchecks all of them and dims them again.
 
 ### Never listed
 
@@ -112,7 +112,7 @@ These are never soft-closed or force stopped, and have no override:
 - Device administrator apps
 - System apps that came with the device
 
-Everything is detected each time, so a new launcher or VPN app is covered automatically.
+Everything is detected each time, so a new launcher, VPN app or keyboard is covered automatically.
 
 ## If something doesn't work
 

@@ -32,13 +32,13 @@ import java.util.Map;
  */
 public class SettingsActivity extends Activity {
 
-    private static final int COLUMN_DP = 124;
     private static final int GREY = Color.rgb(160, 170, 192);
     private static final String QUIET_HELP =
             "Nothing shows on screen, and their recent apps cards are cleared too. "
                     + "Needs Network debugging turned on in Developer options.";
 
     private float d;
+    private int columnDp;
     private CheckBox quietBox;
     private TextView quietHelp;
     private boolean connecting;
@@ -56,6 +56,7 @@ public class SettingsActivity extends Activity {
         root.setBackgroundColor(Color.rgb(8, 12, 24));
         boolean wide = getResources().getConfiguration().screenWidthDp >= 700;
         int side = dp(wide ? 72 : 16);
+        columnDp = wide ? 124 : 72; // Leaves room for app names on a phone.
         root.setPadding(side, dp(24), side, 0);
 
         TextView title = text("Apps to close", 28, Color.WHITE);
@@ -102,8 +103,8 @@ public class SettingsActivity extends Activity {
             TextView protectedTitle = text("Protected apps", 22, Color.WHITE);
             protectedTitle.setPadding(dp(12), dp(24), dp(12), 0);
             rows.addView(protectedTitle);
-            TextView why = text("Force stopping these can turn off their accessibility helper "
-                    + "or VPN connection until you turn it back on.", 15, GREY);
+            TextView why = text("Force stopping these can turn off their accessibility helper, "
+                    + "VPN or keyboard until you turn it back on.", 15, GREY);
             why.setPadding(dp(12), dp(2), dp(12), dp(8));
             rows.addView(why);
             View overrideRow = overrideRow();
@@ -299,7 +300,7 @@ public class SettingsActivity extends Activity {
     /** One checkbox, with room around it for the highlight. */
     private View cell(CheckBox box, Runnable onPress) {
         FrameLayout cell = new FrameLayout(this);
-        cell.setLayoutParams(new LinearLayout.LayoutParams(dp(COLUMN_DP), dp(42)));
+        cell.setLayoutParams(new LinearLayout.LayoutParams(dp(columnDp), dp(42)));
         cell.setFocusable(true);
         cell.setClickable(true);
         highlight(cell, Color.TRANSPARENT);
@@ -329,7 +330,7 @@ public class SettingsActivity extends Activity {
         TextView view = text(title, 15, GREY);
         view.setGravity(Gravity.CENTER);
         view.setLayoutParams(new LinearLayout.LayoutParams(
-                dp(COLUMN_DP), ViewGroup.LayoutParams.WRAP_CONTENT));
+                dp(columnDp), ViewGroup.LayoutParams.WRAP_CONTENT));
         return view;
     }
 
